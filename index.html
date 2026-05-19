@@ -1,0 +1,1071 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>PyLearn IDE</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:ital,wght@0,400;0,600;0,700;1,400&family=Inter:wght@400;600;700;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/python/python.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/edit/closebrackets.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/edit/matchbrackets.min.js"></script>
+<script src="https://cdn.jsdelivr.net/pyodide/v0.24.1/full/pyodide.js"></script>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+:root{
+  --bg:#09090f;
+  --s1:#0f0f1a;
+  --s2:#161625;
+  --s3:#1e1e32;
+  --brd:#2d2d4a;
+  --acc:#6d28d9;
+  --acc2:#0ea5e9;
+  --grn:#10b981;
+  --red:#ef4444;
+  --yel:#f59e0b;
+  --txt:#e2e8f0;
+  --muted:#64748b;
+  --code:'JetBrains Mono',monospace;
+  --ui:'Inter',sans-serif;
+}
+html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--txt);font-family:var(--ui)}
+
+/* ── LOADER ── */
+#loader{position:fixed;inset:0;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:9999;gap:16px}
+.spin{width:44px;height:44px;border:3px solid var(--brd);border-top-color:var(--acc);border-radius:50%;animation:spin .7s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.load-title{font-size:18px;font-weight:900;letter-spacing:-0.5px;background:linear-gradient(135deg,var(--acc),var(--acc2));-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+.load-sub{font-size:12px;color:var(--muted);font-family:var(--code)}
+
+/* ── LAYOUT ── */
+#app{display:flex;flex-direction:column;height:100vh}
+
+/* ── TOPBAR ── */
+.topbar{background:var(--s1);border-bottom:1px solid var(--brd);padding:8px 12px;display:flex;align-items:center;gap:8px;flex-shrink:0}
+.logo{font-weight:900;font-size:15px;background:linear-gradient(135deg,var(--acc),var(--acc2));-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+.lesson-tag{background:var(--s3);border:1px solid var(--brd);border-radius:6px;padding:2px 8px;font-size:11px;font-family:var(--code);color:var(--acc2);margin-left:auto}
+.py-status{display:flex;align-items:center;gap:4px;font-size:10px;font-family:var(--code);color:var(--muted)}
+.dot{width:7px;height:7px;border-radius:50%}
+.dot-ok{background:var(--grn);box-shadow:0 0 6px var(--grn)}
+.dot-wait{background:var(--yel);animation:pulse 1.5s infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.3}}
+
+/* ── TASK PROGRESS BAR ── */
+.task-progress{background:var(--s1);border-bottom:1px solid var(--brd);padding:8px 12px;flex-shrink:0}
+.tp-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
+.tp-label{font-size:11px;font-weight:700;color:var(--muted);letter-spacing:.5px}
+.tp-dots{display:flex;gap:6px}
+.tp-dot{width:28px;height:6px;border-radius:3px;background:var(--s3);border:1px solid var(--brd);transition:all .3s}
+.tp-dot.done{background:var(--grn);border-color:var(--grn);box-shadow:0 0 8px rgba(16,185,129,.4)}
+.tp-dot.active{background:var(--acc);border-color:var(--acc);animation:glow .8s infinite alternate}
+@keyframes glow{from{box-shadow:0 0 4px var(--acc)}to{box-shadow:0 0 12px var(--acc)}}
+
+/* ── TABS ── */
+.tabs{display:flex;background:var(--s1);border-bottom:1px solid var(--brd);flex-shrink:0}
+.tab{flex:1;padding:9px 4px;text-align:center;font-size:11px;font-weight:700;color:var(--muted);cursor:pointer;border-bottom:2px solid transparent;transition:all .2s;letter-spacing:.3px}
+.tab.active{color:var(--acc2);border-bottom-color:var(--acc2)}
+
+/* ── PANELS ── */
+.panel{display:none;flex:1;overflow:hidden}
+.panel.active{display:flex;flex-direction:column}
+
+/* ── TASK PANEL ── */
+.task-desc{background:var(--s2);border:1px solid var(--brd);border-left:3px solid var(--acc);border-radius:8px;padding:10px 12px;margin:10px 10px 6px;font-size:12.5px;line-height:1.65;flex-shrink:0}
+.task-desc b{color:var(--acc2)}
+.task-desc code{background:var(--s3);border-radius:4px;padding:1px 5px;font-family:var(--code);font-size:11.5px;color:#c4b5fd}
+
+.expected-row{margin:0 10px 6px;display:flex;align-items:center;gap:8px;flex-shrink:0}
+.exp-label{font-size:10px;font-weight:700;color:var(--muted);letter-spacing:1px;white-space:nowrap}
+.exp-val{font-family:var(--code);font-size:11px;color:var(--grn);background:rgba(16,185,129,.07);border:1px solid rgba(16,185,129,.2);border-radius:5px;padding:2px 8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:220px}
+
+/* ── EDITOR ── */
+.editor-wrap{margin:0 10px 6px;flex-shrink:0}
+.editor-chrome{background:var(--s2);border:1px solid var(--brd);border-radius:10px;overflow:hidden}
+.chrome-bar{background:var(--s1);padding:6px 10px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--brd)}
+.chrome-dots{display:flex;gap:5px}
+.cdot{width:9px;height:9px;border-radius:50%}
+.cdot-r{background:#ef4444}.cdot-y{background:#f59e0b}.cdot-g{background:#10b981}
+.chrome-filename{font-size:10px;font-family:var(--code);color:var(--muted)}
+
+.CodeMirror{background:var(--s2)!important;color:#e2e8f0!important;font-family:var(--code)!important;font-size:13px!important;height:180px!important;border:none!important;line-height:1.6!important}
+.CodeMirror-scroll{padding-bottom:0!important}
+.CodeMirror-gutters{background:var(--s1)!important;border-right:1px solid var(--brd)!important;min-width:38px!important}
+.CodeMirror-linenumber{color:var(--muted)!important;font-size:11px!important;padding:0 6px!important}
+.CodeMirror-cursor{border-left:2px solid var(--acc2)!important}
+.CodeMirror-selected{background:rgba(109,40,217,.2)!important}
+.cm-keyword{color:#c084fc!important}.cm-def{color:#60a5fa!important}
+.cm-string{color:#86efac!important}.cm-number{color:#fda4af!important}
+.cm-comment{color:#475569!important;font-style:italic!important}
+.cm-builtin{color:#fde68a!important}.cm-operator{color:#e879f9!important}
+.cm-variable{color:#93c5fd!important}
+
+/* ── BUTTONS ── */
+.btn-row{display:flex;gap:6px;padding:0 10px 6px;flex-shrink:0}
+.btn-run{flex:3;padding:11px;background:linear-gradient(135deg,var(--acc),#7c3aed);border:none;border-radius:9px;color:#fff;font-family:var(--ui);font-size:13px;font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:7px;box-shadow:0 4px 16px rgba(109,40,217,.35);transition:all .2s}
+.btn-run:active{transform:scale(.97)}
+.btn-run:disabled{opacity:.5;cursor:not-allowed}
+.btn-hint{flex:1;padding:11px;background:rgba(245,158,11,.08);border:1px solid rgba(245,158,11,.3);border-radius:9px;color:var(--yel);font-size:12px;cursor:pointer;font-weight:700;transition:all .2s;font-family:var(--ui)}
+.btn-hint:active{background:rgba(245,158,11,.15)}
+
+/* ── HINT ── */
+.hint-box{margin:0 10px 6px;background:rgba(245,158,11,.05);border:1px dashed rgba(245,158,11,.3);border-radius:8px;padding:10px 12px;font-family:var(--code);font-size:11.5px;color:#fde68a;line-height:1.7;display:none;white-space:pre;overflow-x:auto;flex-shrink:0}
+
+/* ── OUTPUT ── */
+.output-wrap{margin:0 10px;flex-shrink:0}
+.out-label{font-size:9px;font-weight:700;color:var(--muted);letter-spacing:2px;margin-bottom:5px}
+.output-box{background:#050509;border:1px solid var(--brd);border-radius:9px;padding:10px 12px;min-height:56px;font-family:var(--code);font-size:12px;line-height:1.65;overflow-y:auto;max-height:90px}
+.out-empty{color:var(--muted);font-style:italic}
+.out-text{color:#a5f3fc;white-space:pre-wrap;word-break:break-all}
+.out-err{color:#fca5a5;white-space:pre-wrap;word-break:break-all}
+
+/* ── RESULT BANNER ── */
+.result-banner{margin:6px 10px 0;border-radius:9px;padding:10px 14px;display:none;align-items:center;gap:10px;flex-shrink:0;animation:slideDown .25s ease}
+@keyframes slideDown{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:translateY(0)}}
+.result-banner.ok{display:flex;background:rgba(16,185,129,.1);border:1px solid rgba(16,185,129,.35)}
+.result-banner.fail{display:flex;background:rgba(239,68,68,.08);border:1px solid rgba(239,68,68,.3)}
+.res-icon{font-size:24px}
+.res-body{flex:1}
+.res-title{font-weight:700;font-size:13px;margin-bottom:2px}
+.res-title.ok{color:var(--grn)}.res-title.fail{color:var(--red)}
+.res-sub{font-size:11px;color:var(--muted)}
+
+/* ── NAV BUTTONS ── */
+.task-nav{display:flex;gap:6px;padding:6px 10px;flex-shrink:0}
+.btn-nav{flex:1;padding:9px;border-radius:8px;font-size:12px;font-weight:700;cursor:pointer;font-family:var(--ui);transition:all .2s;border:1px solid var(--brd)}
+.btn-prev{background:transparent;color:var(--muted)}
+.btn-prev:active{background:var(--s2)}
+.btn-next{background:var(--acc2);border-color:var(--acc2);color:#fff}
+.btn-next:active{opacity:.85}
+.btn-next:disabled{opacity:.4;cursor:not-allowed}
+
+/* ── RECAP PANEL ── */
+.recap-wrap{flex:1;overflow-y:auto;padding:10px}
+.recap-block{background:var(--s2);border:1px solid var(--brd);border-radius:9px;margin-bottom:8px;overflow:hidden}
+.recap-head{background:var(--s3);padding:8px 12px;font-size:12px;font-weight:700;color:var(--acc2);cursor:pointer;display:flex;justify-content:space-between;align-items:center}
+.recap-body{padding:10px 12px;font-size:12px;line-height:1.7;color:#cbd5e1;display:none}
+.recap-body.open{display:block}
+.recap-body code{background:var(--s3);border-radius:4px;padding:1px 5px;font-family:var(--code);font-size:11px;color:#c4b5fd}
+.recap-code{background:#050509;border:1px solid var(--brd);border-left:3px solid var(--acc);border-radius:6px;padding:10px 12px;font-family:var(--code);font-size:11.5px;color:#a5f3fc;white-space:pre;overflow-x:auto;margin:6px 0;line-height:1.65}
+
+/* ── PROGRESS PANEL ── */
+.progress-wrap{flex:1;overflow-y:auto;padding:10px}
+.prog-lesson{background:var(--s2);border:1px solid var(--brd);border-radius:9px;padding:10px 14px;margin-bottom:8px;display:flex;align-items:center;gap:10px;cursor:pointer;transition:background .15s}
+.prog-lesson.done{border-color:rgba(16,185,129,.4);background:rgba(16,185,129,.05)}
+.prog-lesson.active{border-color:rgba(109,40,217,.5)}
+.prog-icon{font-size:20px;width:28px;text-align:center;flex-shrink:0}
+.prog-info{flex:1}
+.prog-title{font-size:13px;font-weight:700;margin-bottom:2px}
+.prog-status{font-size:11px;color:var(--muted)}
+.prog-mark{font-size:16px}
+
+/* ── SCROLLBAR ── */
+::-webkit-scrollbar{width:3px;height:3px}
+::-webkit-scrollbar-thumb{background:var(--brd);border-radius:4px}
+
+/* ── COMPLETE SCREEN ── */
+.complete-screen{position:fixed;inset:0;background:var(--bg);z-index:500;display:none;flex-direction:column;align-items:center;justify-content:center;padding:24px;text-align:center;gap:12px}
+.complete-screen.show{display:flex}
+.complete-emoji{font-size:64px;animation:pop .4s cubic-bezier(.34,1.56,.64,1)}
+@keyframes pop{from{transform:scale(0)}to{transform:scale(1)}}
+.complete-title{font-size:22px;font-weight:900;background:linear-gradient(135deg,var(--acc),var(--acc2));-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+.complete-sub{font-size:14px;color:var(--muted);line-height:1.6;max-width:280px}
+.btn-continue{margin-top:8px;padding:14px 28px;background:linear-gradient(135deg,var(--acc),var(--acc2));border:none;border-radius:10px;color:#fff;font-size:14px;font-weight:700;font-family:var(--ui);cursor:pointer;box-shadow:0 4px 20px rgba(109,40,217,.4)}
+.btn-continue:active{transform:scale(.97)}
+</style>
+</head>
+<body>
+
+<!-- LOADER -->
+<div id="loader">
+  <div class="spin"></div>
+  <div class="load-title">PyLearn IDE</div>
+  <div class="load-sub" id="loadMsg">загрузка Python...</div>
+</div>
+
+<!-- APP -->
+<div id="app" style="display:none">
+
+  <!-- TOPBAR -->
+  <div class="topbar">
+    <span style="font-size:18px">🐍</span>
+    <span class="logo">PyLearn</span>
+    <span class="lesson-tag" id="lessonTag">УРОК 1</span>
+    <div class="py-status">
+      <div class="dot dot-wait" id="pyDot"></div>
+      <span id="pyLabel">Python</span>
+    </div>
+  </div>
+
+  <!-- TASK PROGRESS -->
+  <div class="task-progress">
+    <div class="tp-header">
+      <span class="tp-label">ЗАДАНИЯ</span>
+      <span style="font-size:11px;color:var(--muted);font-family:var(--code)" id="taskCounter">0 / 3 выполнено</span>
+    </div>
+    <div class="tp-dots" id="tpDots">
+      <div class="tp-dot active" id="dot0"></div>
+      <div class="tp-dot" id="dot1"></div>
+      <div class="tp-dot" id="dot2"></div>
+    </div>
+  </div>
+
+  <!-- TABS -->
+  <div class="tabs">
+    <div class="tab active" onclick="switchTab('task')">✏️ ЗАДАНИЕ</div>
+    <div class="tab" onclick="switchTab('recap')">📖 КОНСПЕКТ</div>
+    <div class="tab" onclick="switchTab('progress')">🏆 ПРОГРЕСС</div>
+  </div>
+
+  <!-- PANEL: TASK -->
+  <div class="panel active" id="panel-task">
+    <div class="task-desc" id="taskDesc">Загрузка задания...</div>
+
+    <div class="expected-row" id="expRow" style="display:none">
+      <span class="exp-label">ОЖИДАЕТСЯ:</span>
+      <span class="exp-val" id="expVal"></span>
+    </div>
+
+    <div class="editor-wrap">
+      <div class="editor-chrome">
+        <div class="chrome-bar">
+          <div class="chrome-dots">
+            <div class="cdot cdot-r"></div>
+            <div class="cdot cdot-y"></div>
+            <div class="cdot cdot-g"></div>
+          </div>
+          <span class="chrome-filename" id="chromeFilename">main.py</span>
+        </div>
+        <textarea id="codeEditor"></textarea>
+      </div>
+    </div>
+
+    <div class="hint-box" id="hintBox"></div>
+
+    <div class="btn-row">
+      <button class="btn-run" id="runBtn" onclick="runCode()">▶ Выполнить</button>
+      <button class="btn-hint" onclick="toggleHint()">💡</button>
+    </div>
+
+    <div class="result-banner" id="resultBanner">
+      <span class="res-icon" id="resIcon"></span>
+      <div class="res-body">
+        <div class="res-title" id="resTitle"></div>
+        <div class="res-sub"   id="resSub"></div>
+      </div>
+    </div>
+
+    <div style="padding:6px 10px 4px;flex-shrink:0">
+      <div class="out-label">ВЫВОД</div>
+      <div class="output-box" id="outputBox">
+        <span class="out-empty">Нажми «Выполнить»...</span>
+      </div>
+    </div>
+
+    <div class="task-nav">
+      <button class="btn-nav btn-prev" id="prevBtn" onclick="prevTask()">← Пред.</button>
+      <button class="btn-nav btn-next" id="nextBtn" onclick="nextTask()" disabled>След. →</button>
+    </div>
+  </div>
+
+  <!-- PANEL: RECAP -->
+  <div class="panel" id="panel-recap">
+    <div class="recap-wrap" id="recapContent">Загрузка...</div>
+  </div>
+
+  <!-- PANEL: PROGRESS -->
+  <div class="panel" id="panel-progress">
+    <div class="progress-wrap" id="progressContent"></div>
+  </div>
+
+</div>
+
+<!-- COMPLETE SCREEN -->
+<div class="complete-screen" id="completeScreen">
+  <div class="complete-emoji">🎉</div>
+  <div class="complete-title" id="completeTitle">Урок завершён!</div>
+  <div class="complete-sub" id="completeSub"></div>
+  <button class="btn-continue" onclick="closeComplete()">Продолжить</button>
+</div>
+
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<script>
+// ════════════════════════════════════════════════════
+//  ДАННЫЕ УРОКОВ — 12 уроков, 3 задания каждый
+// ════════════════════════════════════════════════════
+const LESSONS = {
+  1: {
+    title:"Знакомство с Python", emoji:"🐣",
+    recap:[
+      {head:"print() — вывод на экран",
+       text:"Функция <code>print()</code> выводит данные в консоль.",
+       code:`print("Hello, World!")\nprint("Строка 1")\nprint("Строка 2")\nprint(1, 2, 3, sep="-")  # 1-2-3\nprint("A", end=" "); print("B")  # A B`},
+      {head:"# Комментарии",
+       text:"Текст после <code>#</code> Python игнорирует.",
+       code:`# Это комментарий\nprint("Код")  # и тут тоже`}
+    ],
+    tasks:[
+      {title:"Hello Python",
+       desc:"Выведи точно эту строку: <b>Hello, Python!</b>",
+       expected:"Hello, Python!",
+       hint:`print("Hello, Python!")`,
+       starter:`# Выведи: Hello, Python!\n`},
+      {title:"Три строки",
+       desc:"Выведи три строки: <b>Python</b>, <b>is</b>, <b>awesome</b> — каждое на своей строке",
+       expected:"Python\nis\nawesome",
+       hint:`print("Python")\nprint("is")\nprint("awesome")`,
+       starter:`# Три слова, каждое на новой строке\n`},
+      {title:"Разделитель",
+       desc:"Одним вызовом <b>print()</b> с параметром <b>sep</b> выведи: <b>1-2-3</b>",
+       expected:"1-2-3",
+       hint:`print("1", "2", "3", sep="-")`,
+       starter:`# Один print() с sep\n`}
+    ]
+  },
+  2: {
+    title:"Переменные и типы", emoji:"📦",
+    recap:[
+      {head:"Переменные",
+       text:"Именованный контейнер. Создаётся присваиванием. Python чувствителен к регистру.",
+       code:`name = "Алиса"   # str\nage = 17          # int\nheight = 1.68     # float\nis_ok = True      # bool`},
+      {head:"f-строки и type()",
+       text:"<code>f\"...{переменная}...\"</code> — вставка переменной в текст.",
+       code:`name = "Боб"\nage = 25\nprint(f"Меня зовут {name}, мне {age} лет")\nprint(type(age))  # <class 'int'>`},
+      {head:"Конвертация типов",
+       text:"",
+       code:`int("42")     # 42\nfloat("3.14") # 3.14\nstr(100)      # "100"\nbool(0)       # False`}
+    ],
+    tasks:[
+      {title:"Представься",
+       desc:"Создай переменные <b>name</b> и <b>age</b>. Выведи строку вида: <b>Меня зовут Алиса, мне 17 лет</b> (с любым именем и возрастом)",
+       expected_prefix:"Меня зовут ",
+       hint:`name = "Алиса"\nage = 17\nprint(f"Меня зовут {name}, мне {age} лет")`,
+       starter:`# Создай переменные name и age\n`},
+      {title:"Типы данных",
+       desc:"Выведи тип каждого значения через type(). Нужно 4 строки с типами <b>str, int, float, bool</b>",
+       expected_contains:"<class 'str'>",
+       hint:`print(type("hello"))\nprint(type(42))\nprint(type(3.14))\nprint(type(True))`,
+       starter:`# Выведи типы 4 базовых типов\n`},
+      {title:"Конвертация",
+       desc:"Переменная <b>n = \"5\"</b> — строка. Конвертируй в число и выведи <b>n * 3</b>. Ожидается: <b>15</b>",
+       expected:"15",
+       hint:`n = "5"\nprint(int(n) * 3)`,
+       starter:`n = "5"\n# Конвертируй и умножь на 3\n`}
+    ]
+  },
+  3: {
+    title:"Строки", emoji:"🔤",
+    recap:[
+      {head:"Операции и срезы",
+       text:"Строка — последовательность символов. Индексы с 0. Срезы: <code>s[start:stop:step]</code>",
+       code:`s = "Python"\nprint(s[0])    # P\nprint(s[-1])   # n\nprint(s[::-1]) # nohtyP\nprint(len(s))  # 6`},
+      {head:"Методы строк",
+       text:"Вызываются через точку. Цепочки методов:",
+       code:`s = "  hello world  "\ns.upper()          # "  HELLO WORLD  "\ns.strip()          # "hello world"\ns.strip().title()  # "Hello World"\ns.replace("o","0") # "hell0 w0rld"\ns.split(" ")       # ['', '', 'hello', ...]\n", ".join(["a","b"]) # "a, b"`}
+    ],
+    tasks:[
+      {title:"Разворот",
+       desc:"Выведи строку <b>\"Python\"</b> задом наперёд: <b>nohtyP</b>",
+       expected:"nohtyP",
+       hint:`s = "Python"\nprint(s[::-1])`,
+       starter:`s = "Python"\n`},
+      {title:"Обработка",
+       desc:"Возьми <b>\"  hello world  \"</b>, убери пробелы по краям и сделай каждое слово с заглавной. Ожидается: <b>Hello World</b>",
+       expected:"Hello World",
+       hint:`print("  hello world  ".strip().title())`,
+       starter:`s = "  hello world  "\n`},
+      {title:"Подсчёт букв",
+       desc:"Выведи количество букв <b>s</b> в строке <b>\"mississippi\"</b>",
+       expected:"4",
+       hint:`print("mississippi".count("s"))`,
+       starter:`s = "mississippi"\n`}
+    ]
+  },
+  4: {
+    title:"Числа и математика", emoji:"🔢",
+    recap:[
+      {head:"Операторы",
+       text:"<code>+ - * / // % **</code> — деление <code>/</code> всегда возвращает float!",
+       code:`print(7 / 2)    # 3.5\nprint(7 // 2)   # 3\nprint(7 % 2)    # 1\nprint(2 ** 10)  # 1024`},
+      {head:"math и встроенные",
+       text:"",
+       code:`import math\nabs(-5)          # 5\nround(3.14, 1)   # 3.1\nmath.sqrt(16)    # 4.0\nmath.factorial(5)# 120\nmax(1,5,3)       # 5`}
+    ],
+    tasks:[
+      {title:"Степень",
+       desc:"Выведи 2 в степени 16",
+       expected:"65536",
+       hint:`print(2 ** 16)`,
+       starter:`# 2 в степени 16\n`},
+      {title:"Деление с остатком",
+       desc:"Для <b>n = 17</b>: первая строка — результат целочисленного деления на 5, вторая — остаток",
+       expected:"3\n2",
+       hint:`n = 17\nprint(n // 5)\nprint(n % 5)`,
+       starter:`n = 17\n`},
+      {title:"sqrt",
+       desc:"Используя <b>math.sqrt</b>, выведи квадратный корень из 144. Ожидается: <b>12.0</b>",
+       expected:"12.0",
+       hint:`import math\nprint(math.sqrt(144))`,
+       starter:`import math\n`}
+    ]
+  },
+  5: {
+    title:"Условия if/elif/else", emoji:"🔀",
+    recap:[
+      {head:"Операторы сравнения",
+       text:"Возвращают True/False. Логические: <code>and or not</code>",
+       code:`5 == 5   # True\n5 != 3   # True\nage >= 18 and has_id  # True если оба`},
+      {head:"if / elif / else",
+       text:"Отступ 4 пробела — обязателен!",
+       code:`x = 7\nif x > 0:\n    print("положит.")\nelif x == 0:\n    print("ноль")\nelse:\n    print("отрицат.")`},
+      {head:"Тернарный оператор",
+       text:"",
+       code:`result = "even" if x % 2 == 0 else "odd"`}
+    ],
+    tasks:[
+      {title:"Чётное/нечётное",
+       desc:"Для <b>n = 7</b>: если чётное → <b>even</b>, если нечётное → <b>odd</b>",
+       expected:"odd",
+       hint:`n = 7\nif n % 2 == 0:\n    print("even")\nelse:\n    print("odd")`,
+       starter:`n = 7\n`},
+      {title:"Оценка",
+       desc:"Для <b>score = 82</b>: ≥90 → <b>A</b>, ≥75 → <b>B</b>, ≥60 → <b>C</b>, иначе → <b>F</b>",
+       expected:"B",
+       hint:`score = 82\nif score >= 90:\n    print('A')\nelif score >= 75:\n    print('B')\nelif score >= 60:\n    print('C')\nelse:\n    print('F')`,
+       starter:`score = 82\n`},
+      {title:"FizzBuzz — шаг",
+       desc:"Для <b>n = 15</b>: делится на 3 и 5 → <b>FizzBuzz</b>, только 3 → <b>Fizz</b>, только 5 → <b>Buzz</b>, иначе → число",
+       expected:"FizzBuzz",
+       hint:`n = 15\nif n%3==0 and n%5==0:\n    print('FizzBuzz')\nelif n%3==0:\n    print('Fizz')\nelif n%5==0:\n    print('Buzz')\nelse:\n    print(n)`,
+       starter:`n = 15\n`}
+    ]
+  },
+  6: {
+    title:"Цикл for", emoji:"🔁",
+    recap:[
+      {head:"range() и for",
+       text:"<code>range(n)</code> — числа 0..n-1. <code>range(a,b,step)</code>",
+       code:`for i in range(5):\n    print(i, end=" ")  # 0 1 2 3 4\n\nfor i in range(1, 6):\n    print(i, end=" ")  # 1 2 3 4 5`},
+      {head:"List Comprehension",
+       text:"",
+       code:`squares = [x**2 for x in range(1,6)]\n# [1, 4, 9, 16, 25]\n\nevens = [x for x in range(20) if x%2==0]`}
+    ],
+    tasks:[
+      {title:"Числа 1-10",
+       desc:"Выведи числа от 1 до 10, каждое на новой строке",
+       expected:"1\n2\n3\n4\n5\n6\n7\n8\n9\n10",
+       hint:`for i in range(1, 11):\n    print(i)`,
+       starter:`# Выведи числа от 1 до 10\n`},
+      {title:"Сумма 1-50",
+       desc:"Используя цикл, найди и выведи сумму чисел от 1 до 50",
+       expected:"1275",
+       hint:`total = 0\nfor i in range(1, 51):\n    total += i\nprint(total)`,
+       starter:`# Сумма от 1 до 50\n`},
+      {title:"List Comprehension",
+       desc:"Используя list comprehension, создай список квадратов от 1 до 5 и выведи: <b>[1, 4, 9, 16, 25]</b>",
+       expected:"[1, 4, 9, 16, 25]",
+       hint:`print([x**2 for x in range(1, 6)])`,
+       starter:`# List comprehension: квадраты от 1 до 5\n`}
+    ]
+  },
+  7: {
+    title:"while и списки", emoji:"♾️",
+    recap:[
+      {head:"Цикл while",
+       text:"Выполняется пока условие True. Не забудь изменять условие!",
+       code:`n = 5\nwhile n > 0:\n    print(n)\n    n -= 1\nprint("Go!")`},
+      {head:"Методы списков",
+       text:"",
+       code:`lst = [3,1,4,1,5]\nlst.append(9)   # добавить\nlst.remove(1)   # удалить первый 1\nlst.sort()      # сортировать\nlen(lst)        # длина`}
+    ],
+    tasks:[
+      {title:"Обратный отсчёт",
+       desc:"Используя while, выведи числа от 5 до 1, затем <b>Go!</b>",
+       expected:"5\n4\n3\n2\n1\nGo!",
+       hint:`n = 5\nwhile n > 0:\n    print(n)\n    n -= 1\nprint("Go!")`,
+       starter:`# while обратный отсчёт\n`},
+      {title:"Максимум без max()",
+       desc:"Для списка <b>[3, 7, 2, 9, 1, 5]</b> найди и выведи максимальный элемент БЕЗ функции max()",
+       expected:"9",
+       hint:`lst = [3,7,2,9,1,5]\nm = lst[0]\nfor x in lst:\n    if x > m:\n        m = x\nprint(m)`,
+       starter:`lst = [3, 7, 2, 9, 1, 5]\n# Найди максимум без max()\n`},
+      {title:"Разворот списка",
+       desc:"Выведи список <b>[1, 2, 3, 4, 5]</b> в обратном порядке: <b>[5, 4, 3, 2, 1]</b>",
+       expected:"[5, 4, 3, 2, 1]",
+       hint:`lst = [1,2,3,4,5]\nprint(lst[::-1])`,
+       starter:`lst = [1, 2, 3, 4, 5]\n`}
+    ]
+  },
+  8: {
+    title:"Функции", emoji:"⚙️",
+    recap:[
+      {head:"def и return",
+       text:"Функция — именованный блок кода.",
+       code:`def add(a, b):\n    return a + b\n\nprint(add(3, 5))  # 8`},
+      {head:"Параметры и lambda",
+       text:"Параметры по умолчанию, *args, lambda:",
+       code:`def power(base, exp=2):\n    return base ** exp\n\nsquare = lambda x: x**2\nprint(square(7))  # 49`}
+    ],
+    tasks:[
+      {title:"Факториал",
+       desc:"Напиши функцию <b>factorial(n)</b> и выведи <b>factorial(6)</b>",
+       expected:"720",
+       hint:`def factorial(n):\n    res = 1\n    for i in range(1, n+1):\n        res *= i\n    return res\nprint(factorial(6))`,
+       starter:`def factorial(n):\n    pass\n\nprint(factorial(6))\n`},
+      {title:"Простое число",
+       desc:"Напиши функцию <b>is_prime(n)</b>, возвращающую True если простое. Выведи <b>is_prime(17)</b>",
+       expected:"True",
+       hint:`def is_prime(n):\n    if n < 2: return False\n    for i in range(2, int(n**0.5)+1):\n        if n%i==0: return False\n    return True\nprint(is_prime(17))`,
+       starter:`def is_prime(n):\n    pass\n\nprint(is_prime(17))\n`},
+      {title:"lambda сортировка",
+       desc:"Отсортируй <b>['banana','kiwi','apple','fig']</b> по длине слова и выведи",
+       expected:"['fig', 'kiwi', 'apple', 'banana']",
+       hint:`words=['banana','kiwi','apple','fig']\nwords.sort(key=lambda w:len(w))\nprint(words)`,
+       starter:`words = ['banana', 'kiwi', 'apple', 'fig']\n`}
+    ]
+  },
+  9: {
+    title:"Словари и множества", emoji:"📖",
+    recap:[
+      {head:"Словарь (dict)",
+       text:"Коллекция пар ключ:значение.",
+       code:`d = {"name":"Алиса","age":25}\nd["name"]           # "Алиса"\nd.get("x", "N/A")   # "N/A"\nfor k,v in d.items(): print(k,v)`},
+      {head:"Множества (set)",
+       text:"Уникальные значения. Поддерживает операции пересечения, объединения.",
+       code:`a = {1,2,3,4}\nb = {3,4,5,6}\na|b  # {1,2,3,4,5,6}\na&b  # {3,4}`}
+    ],
+    tasks:[
+      {title:"Счётчик слов",
+       desc:"Посчитай частоту каждого слова в <b>['cat','dog','cat','bird','dog','cat']</b> и выведи словарь",
+       expected:"{'cat': 3, 'dog': 2, 'bird': 1}",
+       hint:`words=['cat','dog','cat','bird','dog','cat']\nd={}\nfor w in words:\n    d[w]=d.get(w,0)+1\nprint(d)`,
+       starter:`words = ['cat', 'dog', 'cat', 'bird', 'dog', 'cat']\n`},
+      {title:"Уникальные элементы",
+       desc:"Для списка <b>[1,2,2,3,4,4,5,1]</b> выведи количество уникальных элементов",
+       expected:"5",
+       hint:`lst=[1,2,2,3,4,4,5,1]\nprint(len(set(lst)))`,
+       starter:`lst = [1, 2, 2, 3, 4, 4, 5, 1]\n`},
+      {title:"Dict comprehension",
+       desc:"Создай словарь {1:1, 2:8, 3:27, 4:64, 5:125} (кубы) через dict comprehension и выведи",
+       expected:"{1: 1, 2: 8, 3: 27, 4: 64, 5: 125}",
+       hint:`print({x:x**3 for x in range(1,6)})`,
+       starter:`# Dict comprehension: кубы от 1 до 5\n`}
+    ]
+  },
+  10: {
+    title:"Обработка ошибок", emoji:"🛡️",
+    recap:[
+      {head:"try / except / finally",
+       text:"Перехватывай исключения, не давай программе падать.",
+       code:`try:\n    result = 10 / 0\nexcept ZeroDivisionError:\n    print("На ноль нельзя!")\nfinally:\n    print("Готово")  # всегда`},
+      {head:"Частые исключения",
+       text:"",
+       code:`ValueError      # int("abc")\nZeroDivisionError # 1/0\nIndexError      # [][0]\nKeyError        # {}["key"]\nTypeError       # "5"+5`}
+    ],
+    tasks:[
+      {title:"Поймай ошибку",
+       desc:"Оберни <b>int('hello')</b> в try/except и при ошибке выведи: <b>Невозможно конвертировать</b>",
+       expected:"Невозможно конвертировать",
+       hint:`try:\n    int('hello')\nexcept ValueError:\n    print('Невозможно конвертировать')`,
+       starter:`# try/except для int('hello')\n`},
+      {title:"Безопасное деление",
+       desc:"Функция <b>safe_div(a,b)</b>: при b==0 возвращает <b>'error'</b>, иначе a/b. Выведи safe_div(10,0) и safe_div(10,2)",
+       expected:"error\n5.0",
+       hint:`def safe_div(a,b):\n    try:\n        return a/b\n    except ZeroDivisionError:\n        return 'error'\nprint(safe_div(10,0))\nprint(safe_div(10,2))`,
+       starter:`def safe_div(a, b):\n    pass\n\nprint(safe_div(10, 0))\nprint(safe_div(10, 2))\n`},
+      {title:"try/except/finally",
+       desc:"В try выполни <b>1/0</b>, в except выведи <b>Ошибка</b>, в finally выведи <b>Готово</b>",
+       expected:"Ошибка\nГотово",
+       hint:`try:\n    1/0\nexcept:\n    print('Ошибка')\nfinally:\n    print('Готово')`,
+       starter:`# try / except / finally\n`}
+    ]
+  },
+  11: {
+    title:"Классы и ООП", emoji:"🏗️",
+    recap:[
+      {head:"Класс и __init__",
+       text:"Класс — шаблон. Объект — экземпляр. <code>self</code> — ссылка на сам объект.",
+       code:`class Dog:\n    def __init__(self, name):\n        self.name = name\n    def bark(self):\n        return f"{self.name}: Гав!"\n\nrex = Dog("Рекс")\nprint(rex.bark())`},
+      {head:"Наследование",
+       text:"Дочерний класс наследует всё от родителя.",
+       code:`class Cat(Animal):\n    def speak(self):\n        return f"{self.name}: Мяу!"`}
+    ],
+    tasks:[
+      {title:"Rectangle",
+       desc:"Класс <b>Rectangle(width, height)</b> с методами <b>area()</b> и <b>perimeter()</b>. Выведи area и perimeter для Rectangle(4,5) на двух строках",
+       expected:"20\n18",
+       hint:`class Rectangle:\n    def __init__(self,w,h):\n        self.width=w\n        self.height=h\n    def area(self):\n        return self.width*self.height\n    def perimeter(self):\n        return 2*(self.width+self.height)\nr=Rectangle(4,5)\nprint(r.area())\nprint(r.perimeter())`,
+       starter:`class Rectangle:\n    def __init__(self, width, height):\n        pass\n    def area(self):\n        pass\n    def perimeter(self):\n        pass\n\nr = Rectangle(4, 5)\nprint(r.area())\nprint(r.perimeter())\n`},
+      {title:"__str__",
+       desc:"Класс <b>Point(x,y)</b> с методом __str__, возвращающим <b>Point(x, y)</b>. Выведи Point(3,7)",
+       expected:"Point(3, 7)",
+       hint:`class Point:\n    def __init__(self,x,y):\n        self.x=x\n        self.y=y\n    def __str__(self):\n        return f'Point({self.x}, {self.y})'\nprint(Point(3,7))`,
+       starter:`class Point:\n    def __init__(self, x, y):\n        self.x = x\n        self.y = y\n    def __str__(self):\n        pass\n\nprint(Point(3, 7))\n`},
+      {title:"Наследование",
+       desc:"Класс <b>Animal(name)</b> и дочерний <b>Cat(name)</b> с методом speak() → <b>'[имя] говорит: Мяу!'</b>. Выведи Cat('Мурка').speak()",
+       expected:"Мурка говорит: Мяу!",
+       hint:`class Animal:\n    def __init__(self,name):\n        self.name=name\nclass Cat(Animal):\n    def speak(self):\n        return f'{self.name} говорит: Мяу!'\nprint(Cat('Мурка').speak())`,
+       starter:`class Animal:\n    def __init__(self, name):\n        self.name = name\n\nclass Cat(Animal):\n    def speak(self):\n        pass\n\nprint(Cat('Мурка').speak())\n`}
+    ]
+  },
+  12: {
+    title:"Модули и финал", emoji:"🚀",
+    recap:[
+      {head:"import",
+       text:"Подключение стандартной библиотеки:",
+       code:`import math, random\nfrom math import sqrt, factorial\nmath.pi         # 3.14159\nrandom.randint(1,10)  # случайное число`},
+      {head:"JSON",
+       text:"",
+       code:`import json\ndata = {"name":"Алиса"}\ns = json.dumps(data)   # → строка\nobj = json.loads(s)    # → объект`}
+    ],
+    tasks:[
+      {title:"Калькулятор",
+       desc:"Функция <b>calc(a,op,b)</b>: <b>+,-,*,/</b> — при делении на 0 → <b>'error'</b>. Выведи calc(10,'+',5) и calc(8,'/',0)",
+       expected:"15\nerror",
+       hint:`def calc(a,op,b):\n    if op=='+': return a+b\n    if op=='-': return a-b\n    if op=='*': return a*b\n    if op=='/':\n        if b==0: return 'error'\n        return a/b\nprint(calc(10,'+',5))\nprint(calc(8,'/',0))`,
+       starter:`def calc(a, op, b):\n    pass\n\nprint(calc(10, '+', 5))\nprint(calc(8, '/', 0))\n`},
+      {title:"Сортировка словарей",
+       desc:"Дан список <b>[{'n':'Bob','a':30},{'n':'Alice','a':25},{'n':'Carl','a':28}]</b>. Отсортируй по возрасту и выведи имена через запятую: <b>Alice, Carl, Bob</b>",
+       expected:"Alice, Carl, Bob",
+       hint:`people=[{'n':'Bob','a':30},{'n':'Alice','a':25},{'n':'Carl','a':28}]\npeople.sort(key=lambda p:p['a'])\nprint(', '.join(p['n'] for p in people))`,
+       starter:`people = [{'n':'Bob','a':30},{'n':'Alice','a':25},{'n':'Carl','a':28}]\n`},
+      {title:"🏆 FizzBuzz финальный",
+       desc:"Выведи FizzBuzz от 1 до 20: кратное 3→<b>Fizz</b>, 5→<b>Buzz</b>, 15→<b>FizzBuzz</b>",
+       expected:"1\n2\nFizz\n4\nBuzz\nFizz\n7\n8\nFizz\nBuzz\n11\nFizz\n13\n14\nFizzBuzz\n16\n17\nFizz\n19\nBuzz",
+       hint:`for i in range(1,21):\n    if i%15==0: print('FizzBuzz')\n    elif i%3==0: print('Fizz')\n    elif i%5==0: print('Buzz')\n    else: print(i)`,
+       starter:`# FizzBuzz от 1 до 20\n`}
+    ]
+  }
+};
+
+// ════════════════════════════════════════════════════
+//  STATE
+// ════════════════════════════════════════════════════
+let currentLesson = 1;
+let currentTask   = 0;
+let tasksDone     = {};   // {lessonNum: Set of done task indices}
+let pyodide       = null;
+let pyReady       = false;
+let editor        = null;
+let hintVisible   = false;
+
+// ── Storage helpers ──────────────────────────────────
+const SKEY = "pylearn_v2";
+
+async function loadStorage() {
+  try {
+    const r = await window.storage.get(SKEY);
+    if (r && r.value) {
+      const d = JSON.parse(r.value);
+      if (d.tasksDone) {
+        tasksDone = {};
+        for (const [k,v] of Object.entries(d.tasksDone))
+          tasksDone[k] = new Set(v);
+      }
+    }
+  } catch(e) {
+    try {
+      const s = localStorage.getItem(SKEY);
+      if (s) {
+        const d = JSON.parse(s);
+        if (d.tasksDone) {
+          tasksDone = {};
+          for (const [k,v] of Object.entries(d.tasksDone))
+            tasksDone[k] = new Set(v);
+        }
+      }
+    } catch(_) {}
+  }
+}
+
+async function saveStorage() {
+  const serialized = {};
+  for (const [k,v] of Object.entries(tasksDone))
+    serialized[k] = [...v];
+  const payload = JSON.stringify({ tasksDone: serialized });
+  try {
+    await window.storage.set(SKEY, payload);
+  } catch(e) {
+    try { localStorage.setItem(SKEY, payload); } catch(_) {}
+  }
+}
+
+// ── Count completed lessons ──────────────────────────
+function getCompletedLessons() {
+  return Object.keys(LESSONS).map(Number).filter(n => isLessonDone(n));
+}
+function isLessonDone(n) {
+  const s = tasksDone[n];
+  return s && s.size >= 3;
+}
+function isTaskDone(lesson, task) {
+  return !!(tasksDone[lesson] && tasksDone[lesson].has(task));
+}
+
+// ════════════════════════════════════════════════════
+//  INIT
+// ════════════════════════════════════════════════════
+window.addEventListener("DOMContentLoaded", async () => {
+  if (window.Telegram?.WebApp) {
+    Telegram.WebApp.ready();
+    Telegram.WebApp.expand();
+  }
+
+  // CodeMirror
+  editor = CodeMirror.fromTextArea(document.getElementById("codeEditor"), {
+    mode:"python", lineNumbers:true, autoCloseBrackets:true, matchBrackets:true,
+    indentUnit:4, tabSize:4, indentWithTabs:false, lineWrapping:false,
+    extraKeys:{"Tab": cm => cm.replaceSelection("    ")}
+  });
+
+  // Read lesson from URL
+  const params = new URLSearchParams(window.location.search);
+  const lp = parseInt(params.get("lesson"));
+  if (lp && LESSONS[lp]) currentLesson = lp;
+
+  await loadStorage();
+  loadLesson(currentLesson);
+  renderProgress();
+
+  // Load Pyodide
+  document.getElementById("loadMsg").textContent = "загрузка Python (≈5 сек)...";
+  try {
+    pyodide = await loadPyodide({ indexURL:"https://cdn.jsdelivr.net/pyodide/v0.24.1/full/" });
+    pyReady = true;
+    document.getElementById("pyDot").className = "dot dot-ok";
+    document.getElementById("pyLabel").textContent = "Python ✓";
+  } catch(e) {
+    document.getElementById("pyLabel").textContent = "Python ✗";
+    console.error("Pyodide:", e);
+  }
+
+  document.getElementById("loader").style.display = "none";
+  document.getElementById("app").style.display = "flex";
+});
+
+// ════════════════════════════════════════════════════
+//  TABS
+// ════════════════════════════════════════════════════
+function switchTab(id) {
+  document.querySelectorAll(".panel").forEach(p => p.classList.remove("active"));
+  document.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
+  document.getElementById("panel-" + id).classList.add("active");
+  const idx = ["task","recap","progress"].indexOf(id);
+  document.querySelectorAll(".tab")[idx].classList.add("active");
+  if (id === "task") editor.refresh();
+  if (id === "recap") renderRecap();
+  if (id === "progress") renderProgressPanel();
+}
+
+// ════════════════════════════════════════════════════
+//  LOAD LESSON / TASK
+// ════════════════════════════════════════════════════
+function loadLesson(num) {
+  currentLesson = num;
+  currentTask   = 0;
+  // Find first unfinished task
+  for (let i = 0; i < 3; i++) {
+    if (!isTaskDone(num, i)) { currentTask = i; break; }
+  }
+  renderTask();
+  updateTopbar();
+}
+
+function renderTask() {
+  const les  = LESSONS[currentLesson];
+  const task = les.tasks[currentTask];
+
+  // Task dots
+  for (let i = 0; i < 3; i++) {
+    const d = document.getElementById("dot" + i);
+    d.className = "tp-dot" +
+      (isTaskDone(currentLesson, i) ? " done" :
+       (i === currentTask ? " active" : ""));
+  }
+  const doneCount = [0,1,2].filter(i => isTaskDone(currentLesson,i)).length;
+  document.getElementById("taskCounter").textContent = `${doneCount} / 3 выполнено`;
+
+  // Task description
+  document.getElementById("taskDesc").innerHTML =
+    `<b>Задание ${currentTask+1}/3 — ${task.title}</b><br><br>${task.desc}`;
+
+  // Expected
+  const expRow = document.getElementById("expRow");
+  const expVal = document.getElementById("expVal");
+  if (task.expected) {
+    expRow.style.display = "flex";
+    expVal.textContent = task.expected.length > 30
+      ? task.expected.slice(0,30) + "…"
+      : task.expected;
+  } else if (task.expected_prefix) {
+    expRow.style.display = "flex";
+    expVal.textContent = task.expected_prefix + "…";
+  } else {
+    expRow.style.display = "none";
+  }
+
+  // Editor
+  document.getElementById("chromeFilename").textContent =
+    `task${currentLesson}_${currentTask+1}.py`;
+  editor.setValue(task.starter || "");
+  editor.setCursor(editor.lineCount(), 0);
+
+  // Reset UI
+  document.getElementById("hintBox").textContent = task.hint;
+  document.getElementById("hintBox").style.display = "none";
+  hintVisible = false;
+  document.getElementById("outputBox").innerHTML = '<span class="out-empty">Нажми «Выполнить»...</span>';
+  document.getElementById("resultBanner").className = "result-banner";
+
+  // Nav buttons
+  document.getElementById("prevBtn").disabled = currentTask === 0;
+  document.getElementById("nextBtn").disabled = !isTaskDone(currentLesson, currentTask);
+
+  editor.refresh();
+}
+
+function updateTopbar() {
+  const les = LESSONS[currentLesson];
+  document.getElementById("lessonTag").textContent = `${les.emoji} УРОК ${currentLesson}`;
+}
+
+// ════════════════════════════════════════════════════
+//  NAVIGATION
+// ════════════════════════════════════════════════════
+function prevTask() {
+  if (currentTask > 0) { currentTask--; renderTask(); }
+}
+function nextTask() {
+  if (currentTask < 2 && isTaskDone(currentLesson, currentTask)) {
+    currentTask++; renderTask();
+  }
+}
+
+// ════════════════════════════════════════════════════
+//  HINT
+// ════════════════════════════════════════════════════
+function toggleHint() {
+  hintVisible = !hintVisible;
+  document.getElementById("hintBox").style.display = hintVisible ? "block" : "none";
+}
+
+// ════════════════════════════════════════════════════
+//  RUN CODE
+// ════════════════════════════════════════════════════
+async function runCode() {
+  if (!pyReady) {
+    setOutput("⏳ Python ещё загружается...", "empty");
+    return;
+  }
+  const code = editor.getValue().trim();
+  if (!code) { setOutput("⚠️ Напиши код!", "empty"); return; }
+
+  const btn = document.getElementById("runBtn");
+  btn.disabled = true;
+  btn.innerHTML = "⏳ Выполняется...";
+  document.getElementById("resultBanner").className = "result-banner";
+
+  try {
+    pyodide.runPython(`
+import sys, io
+_buf = io.StringIO()
+sys.stdout = _buf
+`);
+    let errMsg = "";
+    try { pyodide.runPython(code); }
+    catch(e) { errMsg = e.message || String(e); }
+
+    const output = pyodide.runPython(`
+sys.stdout = sys.__stdout__
+_buf.getvalue()
+`).trim();
+
+    if (errMsg) {
+      const clean = errMsg.split("\n")
+        .filter(l => !l.includes("_pyodide") && !l.includes("File \"<"))
+        .join("\n").trim() || errMsg.split("\n").pop() || errMsg;
+      setOutput(clean, "err");
+      showBanner(false, "Ошибка в коде 🐛", clean.split("\n").pop() || "Проверь синтаксис");
+    } else {
+      setOutput(output || "(нет вывода)", "ok");
+      checkAnswer(output);
+    }
+  } catch(e) {
+    setOutput("Ошибка: " + e.message, "err");
+  }
+
+  btn.disabled = false;
+  btn.innerHTML = "▶ Выполнить";
+}
+
+function setOutput(text, type) {
+  const box = document.getElementById("outputBox");
+  const cls = type === "err" ? "out-err" : type === "empty" ? "out-empty" : "out-text";
+  box.innerHTML = `<span class="${cls}">${escHtml(text || "(нет вывода)")}</span>`;
+}
+
+// ════════════════════════════════════════════════════
+//  CHECK ANSWER
+// ════════════════════════════════════════════════════
+function checkAnswer(output) {
+  const task = LESSONS[currentLesson].tasks[currentTask];
+  let correct = false;
+
+  if (task.expected_any) {
+    correct = output.trim().length > 0;
+  } else if (task.expected !== undefined) {
+    correct = output.trim() === task.expected.trim();
+  } else if (task.expected_prefix) {
+    correct = output.trim().startsWith(task.expected_prefix.trim());
+  } else if (task.expected_contains) {
+    correct = output.includes(task.expected_contains);
+  }
+
+  if (correct) {
+    if (!tasksDone[currentLesson]) tasksDone[currentLesson] = new Set();
+    tasksDone[currentLesson].add(currentTask);
+    saveStorage();
+
+    // Update dots
+    document.getElementById("dot" + currentTask).className = "tp-dot done";
+    const doneCount = [0,1,2].filter(i => isTaskDone(currentLesson,i)).length;
+    document.getElementById("taskCounter").textContent = `${doneCount} / 3 выполнено`;
+
+    const allDone = isLessonDone(currentLesson);
+
+    if (allDone) {
+      sendToBot(true, doneCount, 3);
+      setTimeout(() => showCompleteScreen(), 600);
+    } else {
+      showBanner(true, `Задание ${currentTask+1} выполнено! ✅`,
+        currentTask < 2 ? "Переходи к следующему заданию 👉" : "");
+      document.getElementById("nextBtn").disabled = false;
+    }
+  } else {
+    const exp = task.expected || task.expected_prefix || "";
+    showBanner(false, "Неверный ответ ❌",
+      exp ? `Ожидалось: "${exp.slice(0,40)}${exp.length>40?"…":""}"` : "Проверь код");
+    sendToBot(false, [0,1,2].filter(i=>isTaskDone(currentLesson,i)).length, 3);
+  }
+}
+
+// ════════════════════════════════════════════════════
+//  BANNERS & COMPLETE SCREEN
+// ════════════════════════════════════════════════════
+function showBanner(ok, title, sub) {
+  const b = document.getElementById("resultBanner");
+  document.getElementById("resIcon").textContent  = ok ? "🎉" : "💡";
+  document.getElementById("resTitle").textContent = title;
+  document.getElementById("resTitle").className   = "res-title " + (ok ? "ok" : "fail");
+  document.getElementById("resSub").textContent   = sub;
+  b.className = "result-banner " + (ok ? "ok" : "fail");
+}
+
+function showCompleteScreen() {
+  const les    = LESSONS[currentLesson];
+  const isLast = currentLesson === 12;
+  const screen = document.getElementById("completeScreen");
+  document.getElementById("completeTitle").textContent =
+    isLast ? "Курс завершён! 🏆" : `Урок ${currentLesson} пройден!`;
+  document.getElementById("completeSub").innerHTML = isLast
+    ? "Ты прошёл полный курс Python с нуля до ООП.<br>Теперь ты — Python-разработчик 🚀"
+    : `<b>${les.emoji} ${les.title}</b> — все 3 задания выполнены!<br>Переходи к следующему уроку в боте.`;
+  document.getElementById("completeScreen").classList.add("show");
+}
+
+function closeComplete() {
+  document.getElementById("completeScreen").classList.remove("show");
+  renderProgress();
+  renderProgressPanel();
+}
+
+// ════════════════════════════════════════════════════
+//  SEND TO BOT
+// ════════════════════════════════════════════════════
+function sendToBot(allDone, passed, total) {
+  if (window.Telegram?.WebApp) {
+    Telegram.WebApp.sendData(JSON.stringify({
+      lesson: currentLesson,
+      passed, total,
+      all_done: allDone
+    }));
+  }
+}
+
+// ════════════════════════════════════════════════════
+//  RECAP PANEL
+// ════════════════════════════════════════════════════
+function renderRecap() {
+  const les     = LESSONS[currentLesson];
+  const content = document.getElementById("recapContent");
+  let html = `<div style="font-size:14px;font-weight:900;color:var(--txt);margin-bottom:10px">`+
+             `${les.emoji} Урок ${currentLesson}: ${les.title}</div>`;
+
+  les.recap.forEach((block, i) => {
+    html += `<div class="recap-block">
+      <div class="recap-head" onclick="toggleRecap(${i})">
+        <span>${block.head}</span><span id="arr${i}">▼</span>
+      </div>
+      <div class="recap-body open" id="recapBody${i}">
+        ${block.text ? `<p style="margin-bottom:8px">${block.text}</p>` : ""}
+        <div class="recap-code">${escHtml(block.code)}</div>
+      </div>
+    </div>`;
+  });
+
+  content.innerHTML = html;
+}
+
+function toggleRecap(i) {
+  const body = document.getElementById("recapBody" + i);
+  const arr  = document.getElementById("arr" + i);
+  const open = body.classList.toggle("open");
+  arr.textContent = open ? "▼" : "▶";
+}
+
+// ════════════════════════════════════════════════════
+//  PROGRESS PANEL
+// ════════════════════════════════════════════════════
+function renderProgress() {
+  // just update counter in topbar
+}
+
+function renderProgressPanel() {
+  const wrap = document.getElementById("progressContent");
+  const done = getCompletedLessons();
+  let html = `<div style="text-align:center;margin-bottom:12px">
+    <div style="font-size:11px;font-weight:700;color:var(--muted);letter-spacing:1px">ПРОЙДЕНО</div>
+    <div style="font-size:32px;font-weight:900;background:linear-gradient(135deg,var(--acc),var(--acc2));-webkit-background-clip:text;-webkit-text-fill-color:transparent">${done.length}<span style="font-size:16px;-webkit-text-fill-color:var(--muted)"> / 12</span></div>
+    </div>`;
+
+  for (const [num, les] of Object.entries(LESSONS)) {
+    const n = parseInt(num);
+    const isDone   = isLessonDone(n);
+    const isActive = n === currentLesson;
+    const tasksN   = tasksDone[n] ? tasksDone[n].size : 0;
+    html += `<div class="prog-lesson ${isDone?"done":isActive?"active":""}" onclick="jumpToLesson(${n})">
+      <div class="prog-icon">${les.emoji}</div>
+      <div class="prog-info">
+        <div class="prog-title">${n}. ${les.title}</div>
+        <div class="prog-status">${isDone ? "✅ Пройден" : tasksN > 0 ? `⏳ ${tasksN}/3 заданий` : "⬜ Не начат"}</div>
+      </div>
+      <div class="prog-mark">${isDone ? "✅" : isActive ? "👉" : "○"}</div>
+    </div>`;
+  }
+  wrap.innerHTML = html;
+}
+
+function jumpToLesson(n) {
+  loadLesson(n);
+  switchTab("task");
+}
+
+// ════════════════════════════════════════════════════
+//  UTILS
+// ════════════════════════════════════════════════════
+function escHtml(s) {
+  return (s||"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+}
+</script>
+</body>
+</html>
